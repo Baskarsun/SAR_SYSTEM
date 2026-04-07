@@ -1,0 +1,96 @@
+# SAR Agentic System — Master Configuration
+# Override any value via environment variable: SAR_<SECTION>_<KEY> (uppercase)
+
+aml_api:
+  base_url: "http://localhost:5000"       # AML Topology Detection System
+  timeout_seconds: 30
+  max_retries: 3
+  retry_backoff_factor: 2.0
+  health_check_interval_seconds: 60
+  endpoints:
+    score_transaction: "/score/transaction"
+    analyze_sequence:  "/analyze/sequence"
+    predict_links:     "/predict/links"
+    graph_analyze:     "/graph/analyze"
+    consolidate_risks: "/consolidate/risks"
+    health:            "/health"
+
+postgres:
+  dsn: "postgresql://sar_user:sar_pass@localhost:5432/sar_db"
+  pool_size: 10
+  max_overflow: 5
+  echo: false                             # Set true for SQL debug logging
+
+redis:
+  url: "redis://localhost:6379/0"
+  # SAR key prefix — prevents namespace collision with AML embedding cache
+  key_prefix: "sar:"
+  # AML embedding cache uses no prefix (do not write to keys without prefix)
+  gnn_cache_prefix: "gnn_embed:"         # READ-ONLY for SAR agents
+  default_ttl_seconds: 7776000           # 90 days (active case lifetime)
+
+sqlite_metrics:
+  # Path to the AML system's metrics.db — SAR agents have READ-ONLY access
+  path: "../metrics.db"
+  check_same_thread: false
+
+vector_db:
+  # pgvector runs inside the same PostgreSQL instance
+  embedding_dim: 1536                    # Mistral embedding dimension
+  narrative_table: "sar_narrative_embeddings"
+  regulatory_table: "regulatory_doc_embeddings"
+  similarity_metric: "cosine"
+  top_k_default: 3
+
+mistral:
+  api_key_env: "MISTRAL_API_KEY"         # Read from environment variable
+  model: "mistral-medium-latest"
+  embedding_model: "mistral-embed"
+  max_tokens: 4096
+  temperature: 0.1                       # Low temperature for compliance outputs
+
+event_bus:
+  # Redis Streams channel names
+  channels:
+    alerts:         "aml.alerts"
+    model_retrain:  "aml.model_retrain"
+    case_events:    "sar.case_events"
+    hil_requests:   "sar.hil_requests"
+  consumer_group: "sar_agents"
+  max_stream_length: 100000              # Trim streams beyond this length
+
+sync_points:
+  # SLA in hours for each sync point
+  sp1_sla_hours: 4
+  sp2_sla_hours: 48
+  sp3_sla_hours: 24
+  sp4_sla_hours: 0                       # Auto-proceed (no SLA)
+  sp5_sla_hours: 48
+  # SP-3 never auto-proceeds regardless of timeout
+  sp3_auto_proceed: false
+
+hil:
+  token_ttl_seconds: 172800              # 48 hours
+  min_override_reason_chars: 20
+  dashboard_port: 8501
+
+audit:
+  retention_years: 7
+  # Partition audit_events by year for performance
+  partition_by_year: true
+
+filing:
+  portals:
+    fincen:
+      url: "https://bsaefiling.fincen.treas.gov/api"   # Sandbox: use test URL
+      form: "FinCEN111"
+    nca:
+      url: "https://sars.nationalcrimeagency.gov.uk/api"
+    fiu_ind:
+      url: "https://fiuindia.gov.in/goaml/api"
+  sandbox_mode: true                     # Switch to false for production
+
+logging:
+  level: "INFO"
+  format: "json"
+  include_case_id: true

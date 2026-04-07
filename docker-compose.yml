@@ -1,0 +1,40 @@
+version: "3.9"
+
+services:
+  # ── PostgreSQL with pgvector ──────────────────────────────────────────
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: sar_postgres
+    environment:
+      POSTGRES_USER: sar_user
+      POSTGRES_PASSWORD: sar_pass
+      POSTGRES_DB: sar_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - sar_pgdata:/var/lib/postgresql/data
+      - ./database/migrations:/docker-entrypoint-initdb.d   # auto-runs on first start
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sar_user -d sar_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Redis (shared with AML system — separate DB index) ──────────────
+  redis:
+    image: redis:7.2-alpine
+    container_name: sar_redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    volumes:
+      - sar_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  sar_pgdata:
+  sar_redis_data:

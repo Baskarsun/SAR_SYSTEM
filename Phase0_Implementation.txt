@@ -1,0 +1,56 @@
+ Phase 0 — What Was Built
+
+  Directory structure (32 files, 9 modules)
+
+  ┌────────────────┬──────────────────────────────────────────────────────────┬──────────────────────────────────────────────────────────────────────────────┐
+  │     Module     │                         File(s)                          │                                   Purpose                                    │
+  ├────────────────┼──────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
+  │ configs/       │ sar_config.yml, loader.py                                │ Master config with env-var overrides                                         │
+  ├────────────────┼──────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
+  │ database/      │ connection.py, migrations/001_initial_schema.sql         │ PostgreSQL + SQLite connections; 9 tables, pgvector, immutability triggers   │
+  ├────────────────┼──────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
+  │ memory/        │ hot.py, warm.py, cold.py, episodic.py, metrics_reader.py │ All 5 memory layers                                                          │
+  ├────────────────┼──────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
+  │ event_bus/     │ streams.py                                               │ Redis Streams publisher/consumer for all 4 channels                          │
+  ├────────────────┼──────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
+  │ audit/         │ trail.py                                                 │ Append-only audit writer + convenience wrappers for all 26 event types       │
+  ├────────────────┼──────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
+  │ sync_engine/   │ sync_points.py, sla_watchdog.py                          │ SP-1 through SP-5 state machine + APScheduler SLA timers                     │
+  ├────────────────┼──────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
+  │ middleware/    │ model_version.py                                         │ AMLAPIClient with automatic X-Model-Version header capture + drift detection │
+  ├────────────────┼──────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
+  │ hil/           │ interface.py, dashboard.py                               │ Token management + Streamlit approval dashboard                              │
+  ├────────────────┼──────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
+  │ orchestration/ │ runtime.py                                               │ LangGraph SARCaseState, checkpoint store, interrupt/resume helpers           │
+  ├────────────────┼──────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
+  │ tests/         │ test_phase0.py                                           │ 25 tests covering all 7 acceptance criteria                                  │
+  ├────────────────┼──────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
+  │ Root           │ docker-compose.yml, requirements.txt, startup.py         │ Services, deps, startup check script                                         │
+  └────────────────┴──────────────────────────────────────────────────────────┴──────────────────────────────────────────────────────────────────────────────┘
+
+  To run Phase 0
+
+  cd C:\Users\SBaskar\Mistral_projects
+
+  # 1. Install dependencies
+  pip install -r SAR_System/requirements.txt
+
+  # 2. Start services (PostgreSQL + Redis — schema auto-applied on first start)
+  docker-compose -f SAR_System/docker-compose.yml up -d
+
+  # 3. Run startup checks
+  python SAR_System/startup.py
+
+  # 4. Run unit tests (no Docker needed — uses fakeredis)
+  pytest SAR_System/tests/test_phase0.py -v
+
+  # 5. Launch HIL dashboard
+  streamlit run SAR_System/hil/dashboard.py
+
+  Key design decisions
+
+  - Redis key prefix sar: — prevents every SAR key from colliding with the AML system's gnn_embed: embedding cache
+  - SP-3 never auto-proceeds — enforced in both config (sp3_auto_proceed: false) and code (raises ValueError if AUTO_APPROVED attempted)
+  - Audit immutability — enforced at the PostgreSQL trigger level, not just application code
+  - SQLite metrics.db — opened in immutable=1 URI mode, making it physically impossible for SAR agents to write to it
+  - AMLAPIClient — all 5 AML endpoint calls go through a single instrumented client that captures model versions automatically; no agent bypasses this
